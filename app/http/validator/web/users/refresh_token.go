@@ -1,0 +1,36 @@
+package users
+
+import (
+	"strings"
+	"yj/app/global/consts"
+	"yj/app/http/controller/web"
+	"yj/app/utils/response"
+
+	"github.com/gin-gonic/gin"
+)
+
+type RefreshToken struct {
+	Authorization string `json:"token" header:"Authorization" binding:"required,min=20"`
+}
+
+// 验证器语法，参见 Register.go文件，有详细说明
+
+func (r RefreshToken) CheckParams(context *gin.Context) {
+
+	//1.基本的验证规则没有通过
+	if err := context.ShouldBindHeader(&r); err != nil {
+		response.ValidatorError(context, err)
+		return
+	}
+	token := strings.Split(r.Authorization, " ")
+	if len(token) == 2 {
+		context.Set(consts.ValidatorPrefix+"token", token[1])
+		(&web.Users{}).RefreshToken(context)
+	} else {
+		errs := gin.H{
+			"tips": "Token不合法，token请放置在header头部分，按照按=>键提交，例如：Authorization：Bearer 你的实际token....",
+		}
+		response.Fail(context, consts.JwtTokenFormatErrCode, consts.JwtTokenFormatErrMsg, errs)
+	}
+
+}

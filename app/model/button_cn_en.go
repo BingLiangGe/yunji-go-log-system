@@ -1,0 +1,119 @@
+package model
+
+import (
+	"strings"
+	"yj/app/global/variable"
+	"yj/app/utils/data_bind"
+
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+)
+
+func CreateButtonCnEnFactory(sqlType string) *ButtonCnEnModel {
+	return &ButtonCnEnModel{BaseModel: BaseModel{DB: UseDbConn(sqlType)}}
+}
+
+type ButtonCnEnModel struct {
+	BaseModel
+	CnName      string `json:"cn_name"`
+	EnName      string `json:"en_name"`
+	AllowMethod string `json:"allow_method"`
+	Color       string `json:"color"`
+	Status      int    `json:"status"`
+	Remark      string `json:"remark"`
+}
+
+// 表名
+func (b *ButtonCnEnModel) TableName() string {
+	return "tb_auth_button_cn_en"
+}
+
+// 根据关键词查询用户表的条数
+func (b *ButtonCnEnModel) getCounts(keyWords string) (counts int64) {
+	sql := "select  count(*) as counts from tb_auth_button_cn_en WHERE  ( en_name like ? or cn_name like  ?) "
+	if _ = b.Raw(sql, "%"+keyWords+"%", "%"+keyWords+"%").First(&counts); counts > 0 {
+		return counts
+	} else {
+		return 0
+	}
+}
+
+// 查询（根据关键词模糊查询）
+func (b *ButtonCnEnModel) Show(keyWords string, limitStart, limitItems int) (totalCounts int64, temp []ButtonCnEnModel) {
+	totalCounts = b.getCounts(keyWords)
+	if totalCounts > 0 {
+		sql := `
+			SELECT  a.id, a.cn_name,a.allow_method, a.en_name, a.remark, a.created_at,  a.updated_at   
+			FROM  tb_auth_button_cn_en a  WHERE  ( a.cn_name LIKE ? OR a.en_name LIKE  ?) LIMIT ?,?
+		`
+		if res := b.Raw(sql, "%"+keyWords+"%", "%"+keyWords+"%", limitStart, limitItems).Find(&temp); res.RowsAffected > 0 {
+			return totalCounts, temp
+		} else {
+			return totalCounts, nil
+		}
+	}
+	return 0, nil
+}
+
+//按钮编辑页的列表展示
+
+func (a *ButtonCnEnModel) getCountsByButtonName(cnName string) (count int64) {
+	if res := a.Model(a).Where("cn_name like ?", "%"+cnName+"%").Count(&count); res.Error == nil {
+		return count
+	}
+	return 0
+}
+
+func (a *ButtonCnEnModel) List(cnName string, limitStart, limit int) (counts int64, data []ButtonCnEnModel) {
+	counts = a.getCountsByButtonName(cnName)
+	if counts > 0 {
+		if err := a.Model(a).
+			Select("id", "en_name", "cn_name", "allow_method", "color", "status", "cn_name", "remark", "created_at", "updated_at").
+			Where("cn_name like ?", "%"+cnName+"%").Offset(limitStart).Limit(limit).Find(&data); err.Error == nil {
+			return
+		}
+	}
+
+	return 0, nil
+}
+
+// 新增
+func (b *ButtonCnEnModel) InsertData(c *gin.Context) bool {
+	var tmp ButtonCnEnModel
+	if err := data_bind.ShouldBindFormDataToModel(c, &tmp); err == nil {
+		tmp.AllowMethod = strings.ToUpper(tmp.AllowMethod)
+		if res := b.Create(&tmp); res.Error == nil {
+			return true
+		} else {
+			variable.ZapLog.Error("ButtonModel 数据新增出错", zap.Error(res.Error))
+		}
+	} else {
+		variable.ZapLog.Error("ButtonModel 数据绑定出错", zap.Error(err))
+	}
+	return false
+}
+
+// 更新
+func (b *ButtonCnEnModel) UpdateData(c *gin.Context) bool {
+	var tmp ButtonCnEnModel
+	if err := data_bind.ShouldBindFormDataToModel(c, &tmp); err == nil {
+		tmp.AllowMethod = strings.ToUpper(tmp.AllowMethod)
+		// Omit 表示忽略指定字段(CreatedAt)，其他字段全量更新
+		if res := b.Omit("CreatedAt").Save(&tmp); res.Error != nil {
+			variable.ZapLog.Error("ButtonModel 数据修改出错", zap.Error(res.Error))
+		} else {
+			return true
+		}
+	} else {
+		variable.ZapLog.Error("ButtonModel 数据绑定出错", zap.Error(err))
+	}
+	return false
+}
+
+// 删除
+func (b *ButtonCnEnModel) DeleteData(id int) bool {
+	if b.Delete(b, id).Error == nil {
+		return true
+	}
+	return false
+}

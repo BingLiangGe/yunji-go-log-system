@@ -1,0 +1,7 @@
+/.idea/
+.idea/
+.idea
+/storage/logs/*
+/storage/uploaded/*
+go.mod
+go.sum
